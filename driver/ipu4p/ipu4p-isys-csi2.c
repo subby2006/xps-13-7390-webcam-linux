@@ -272,7 +272,7 @@ static void csi2_sniff_arm(struct ipu4p_isys *isys, unsigned int active_port,
 	unsigned int i, j;
 	u32 val;
 
-	for (j = 0; j < NR_OF_CSI2_VC; j++)
+	for (j = 0; j < IPU4P_CSI2_IRQ_VC_COUNT; j++)
 		csi2part |= CSI2_IRQ_FS_VC(j) | CSI2_IRQ_FE_VC(j);
 
 	for (i = 0; i < csi2_pdata->nports; i++) {
@@ -643,7 +643,7 @@ static int ipu4p_isys_csi2_set_stream(struct v4l2_subdev *sd,
 	writel(CSI2_CSI_RX_ENABLE_ENABLE, csi2->base + CSI2_REG_CSI_RX_ENABLE);
 
 	/* sof/eof for all four virtual channels */
-	for (i = 0; i < NR_OF_CSI2_VC; i++)
+	for (i = 0; i < IPU4P_CSI2_IRQ_VC_COUNT; i++)
 		csi2part |= CSI2_IRQ_FS_VC(i) | CSI2_IRQ_FE_VC(i);
 
 	/* enable csi2 receiver error interrupts (ctrl block) */

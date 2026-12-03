@@ -11,11 +11,9 @@ if [[ $EUID -ne 0 ]]; then
   echo "Run this installer as root: sudo ./install.sh" >&2
   exit 1
 fi
-if [[ ${FORCE:-0} != 1 ]]; then
-  "$ROOT/scripts/check-hardware.sh"
-fi
-if [[ ${KVER%%.*}.${KVER#*.} != 6.18* ]]; then
-  echo "This release supports Linux 6.18.x. Found $KVER." >&2
+"$ROOT/scripts/check-hardware.sh"
+if [[ $KVER != 6.18.* && $KVER != 7.3.* && ${FORCE:-0} != 1 ]]; then
+  echo "This checkout supports Linux 6.18.x and 7.3.x. Found $KVER." >&2
   echo "Set FORCE=1 only if you will test another kernel." >&2
   exit 1
 fi
@@ -25,7 +23,7 @@ if [[ ! -d "$KDIR" ]]; then
   exit 1
 fi
 
-for command in make cc install depmod modprobe systemctl media-ctl v4l2-ctl; do
+for command in make cc install depmod modprobe systemctl media-ctl v4l2-ctl v4l2loopback-ctl; do
   command -v "$command" >/dev/null || {
     echo "Required command not found: $command" >&2
     exit 1
@@ -72,7 +70,6 @@ install -D -m644 "$ROOT/systemd/xps7390-webcam-setup.service" /etc/systemd/syste
 install -D -m644 "$ROOT/systemd/xps7390-webcam.service" /etc/systemd/system/xps7390-webcam.service
 cat >/etc/modprobe.d/xps7390-webcam.conf <<'EOF'
 blacklist ov01a10
-options v4l2loopback video_nr=57 card_label="XPS Front Camera" exclusive_caps=1
 EOF
 
 systemctl daemon-reload

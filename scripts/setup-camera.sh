@@ -8,6 +8,18 @@ modprobe intel-ipu4p
 modprobe intel-ipu4p-isys
 modprobe v4l2loopback
 
+# Another application may have loaded v4l2loopback already. Module parameters
+# cannot create a second device in that case; add our own device explicitly.
+if [[ ! -e /dev/video57 ]]; then
+  v4l2loopback-ctl add -n 'XPS Front Camera' -x 1 /dev/video57
+fi
+if [[ $(cat /sys/class/video4linux/video57/name) != 'XPS Front Camera' ]]; then
+  echo '/dev/video57 is occupied by another device; refusing to reuse it.' >&2
+  exit 1
+fi
+v4l2loopback-ctl query /dev/video57 >/dev/null
+v4l2loopback-ctl set-fps /dev/video57 30
+
 media=""
 for _ in $(seq 1 50); do
   for candidate in /dev/media*; do

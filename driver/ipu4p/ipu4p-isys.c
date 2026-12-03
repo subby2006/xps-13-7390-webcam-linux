@@ -503,7 +503,7 @@ static void ipu4p_isys_csi2_isr(struct ipu4p_isys_csi2 *csi2)
 	csi2->receiver_errors |= status & 0xffff;
 
 	source = csi2->asd.source;
-	for (i = 0; i < NR_OF_CSI2_VC; i++) {
+	for (i = 0; i < IPU4P_CSI2_IRQ_VC_COUNT; i++) {
 		if (status & CSI2_IRQ_FS_VC(i)) {
 			stream = ipu4p_isys_query_stream_by_source(csi2->isys,
 								  source, i);

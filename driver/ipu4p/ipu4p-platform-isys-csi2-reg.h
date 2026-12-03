@@ -64,9 +64,13 @@
 #define CSI2_CSIRX_NUM_ERRORS				17
 
 /* sof/eof bits per virtual channel in the per-port irq ctrl0 block */
-#define CSI2_IRQ_FS_VC(chn)	(0x10000 << ((chn) * 4))
-#define CSI2_IRQ_FE_VC(chn)	(0x20000 << ((chn) * 4))
-#define CSI2_IRQ_LS_VC(chn)	(0x40000 << ((chn) * 4))
-#define CSI2_IRQ_LE_VC(chn)	(0x80000 << ((chn) * 4))
+/* Bits 0..15 are errors; bits 16..31 contain four bits for each of four VCs.
+ * The firmware supports more VCs, but this register does not.
+ */
+#define IPU4P_CSI2_IRQ_VC_COUNT	4
+#define CSI2_IRQ_FS_VC(chn)	BIT(16 + (chn) * 4)
+#define CSI2_IRQ_FE_VC(chn)	BIT(17 + (chn) * 4)
+#define CSI2_IRQ_LS_VC(chn)	BIT(18 + (chn) * 4)
+#define CSI2_IRQ_LE_VC(chn)	BIT(19 + (chn) * 4)
 
 #endif /* IPU4P_PLATFORM_ISYS_CSI2_REG_H */

@@ -7,11 +7,17 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 systemctl disable --now xps7390-webcam.service xps7390-webcam-setup.service 2>/dev/null || true
+if [[ -f /sys/class/video4linux/video57/name ]] &&
+   [[ $(cat /sys/class/video4linux/video57/name) == 'XPS Front Camera' ]]; then
+  v4l2loopback-ctl delete /dev/video57 || true
+fi
 rm -f /etc/systemd/system/xps7390-webcam.service
 rm -f /etc/systemd/system/xps7390-webcam-setup.service
 rm -f /etc/modprobe.d/xps7390-webcam.conf
 rm -f /usr/local/libexec/xps7390-webcam-setup
 rm -f /usr/local/bin/ipu4-softisp
+rm -f /etc/dkms/framework.conf.d/60-xps7390-signing.conf
+rm -f /usr/local/libexec/xps7390-webcam-uninstall
 rm -f /lib/firmware/intel/ipu/ipu4p_cpd.bin
 rm -rf /lib/modules/*/updates/xps7390-webcam
 if command -v dkms >/dev/null; then
