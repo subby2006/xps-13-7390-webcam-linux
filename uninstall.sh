@@ -16,6 +16,8 @@ rm -f /etc/systemd/system/xps7390-webcam-setup.service
 rm -f /etc/modprobe.d/xps7390-webcam.conf
 rm -f /usr/local/libexec/xps7390-webcam-setup
 rm -f /usr/local/bin/ipu4-softisp
+rm -f /usr/local/lib/xps7390/libipu4_gpu.so
+rmdir /usr/local/lib/xps7390 2>/dev/null || true
 rm -f /etc/dkms/framework.conf.d/60-xps7390-signing.conf
 rm -f /usr/local/libexec/xps7390-webcam-uninstall
 rm -f /lib/firmware/intel/ipu/ipu4p_cpd.bin

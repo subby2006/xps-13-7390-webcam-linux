@@ -12,3 +12,5 @@ softisp/ipu4-softisp
 firmware/
 result
 result-*
+
+softisp/gpu/build/

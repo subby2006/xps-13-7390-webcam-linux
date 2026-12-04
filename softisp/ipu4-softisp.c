@@ -18,6 +18,7 @@
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
+#include "gpu-backend.h"
 
 #define IN_W 1280
 #define IN_H 800
@@ -49,6 +50,8 @@
 #define CLIENT_USAGE_EVENT (V4L2_EVENT_PRIVATE_START + 0x08E00000 + 1)
 
 static volatile sig_atomic_t stopping;
+static struct gpu_backend *gpu;
+static bool gpu_failed;
 static uint16_t bayer[IN_H][IN_W];
 static uint16_t previous_raw[IN_H][IN_W], padded_raw[PH][PW];
 static bool denoise_enabled = true;
@@ -144,6 +147,7 @@ static void ae_next(double luma, int *expo, int *gain, int *dgain)
 static void capture_close(struct capture *c)
 {
  c->pair_pending = false;
+ gpu_backend_close(gpu); gpu=NULL;
  if (c->fd >= 0 && c->streaming) {
   enum v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
   xioctl(c->fd, VIDIOC_STREAMOFF, &type);
@@ -195,6 +199,7 @@ static int capture_open(struct capture *c, const char *path)
   c->mapped++;
   if (xioctl(c->fd, VIDIOC_QBUF, &buffer) < 0) goto fail;
  }
+ if (!gpu_failed) gpu=gpu_backend_open();
  enum v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
  if (xioctl(c->fd, VIDIOC_STREAMON, &type) < 0) goto fail;
  c->streaming = true;
@@ -300,16 +305,8 @@ static void estimate_noise(void)
    range_weight[p][d]=d>=threshold ? 0 : (uint16_t)((t2-d*d)*256/t2);
  }
 }
-static bool temporal_pair(struct capture *c, uint32_t sequence)
+static void apply_temporal(void)
 {
- if (!c->pair_pending || sequence-c->pair_sequence!=1) {
-  memcpy(previous_raw,bayer,sizeof(bayer));
-  c->pair_pending=true; c->pair_sequence=sequence;
-  return false;
- }
- c->pair_pending=false;
- if (!denoise_enabled) return true;
- estimate_noise();
  unsigned int mean_sigma=(noise_sigma[0]+noise_sigma[1]+noise_sigma[2]+noise_sigma[3]+2)/4;
  for (int ty=0;ty<IN_H;ty+=8) for (int tx=0;tx<IN_W;tx+=8) {
   unsigned int difference=0;
@@ -322,7 +319,27 @@ static bool temporal_pair(struct capture *c, uint32_t sequence)
     bayer[y][x]=(a+b+1)/2;
   }
  }
+}
+static bool temporal_pair(struct capture *c, uint32_t sequence)
+{
+ if (!c->pair_pending || sequence-c->pair_sequence!=1) {
+  memcpy(previous_raw,bayer,sizeof(bayer));
+  c->pair_pending=true; c->pair_sequence=sequence;
+  return false;
+ }
+ c->pair_pending=false;
+ if (!denoise_enabled) return true;
+ estimate_noise();
+ if (!gpu) apply_temporal();
  return true;
+}
+static void prepare_color_luts(double wb_r,double wb_b)
+{
+ for(int i=0;i<1024;i++) {
+  red_lut[i]=(uint8_t)display_value(i*wb_r);
+  green_lut[i]=(uint8_t)display_value(i);
+  blue_lut[i]=(uint8_t)display_value(i*wb_b);
+ }
 }
 static void prepare_linear(double wb_r, double wb_b)
 {
@@ -368,11 +385,7 @@ static void prepare_linear(double wb_r, double wb_b)
   memcpy(linear_bayer[PAD-i],linear_bayer[PAD+i],sizeof(linear_bayer[0]));
   memcpy(linear_bayer[PAD+IN_H-1+i],linear_bayer[PAD+IN_H-1-i],sizeof(linear_bayer[0]));
  }
- for(int i=0;i<1024;i++) {
-  red_lut[i]=(uint8_t)display_value(i*wb_r);
-  green_lut[i]=(uint8_t)display_value(i);
-  blue_lut[i]=(uint8_t)display_value(i*wb_b);
- }
+ prepare_color_luts(wb_r,wb_b);
 }
 static void put_pair(uint8_t *d,int r0,int g0,int b0,int r1,int g1,int b1)
 {
@@ -398,6 +411,19 @@ static void render_720p(double wb_r,double wb_b)
             pr[0],green_at_rb(pr),opposite_at_rb(pr));
   }
  }
+}
+
+static void render_frame(double wb_r,double wb_b)
+{
+ if (gpu) {
+  prepare_color_luts(wb_r,wb_b);
+  if (gpu_backend_process(gpu,&bayer[0][0],&previous_raw[0][0],noise_sigma,
+      denoise_enabled,range_weight,red_lut,green_lut,blue_lut,&yuyv[0][0])==0) return;
+  fprintf(stderr,"ipu4-softisp: GPU processing failed; continuing on CPU\n");
+  gpu_backend_close(gpu); gpu=NULL; gpu_failed=true;
+  if (denoise_enabled) apply_temporal();
+ }
+ render_720p(wb_r,wb_b);
 }
 
 static int process_frame(struct capture *c, int output)
@@ -458,7 +484,7 @@ static int process_frame(struct capture *c, int output)
    }
   }
  }
- render_720p(c->wb_r,c->wb_b);
+ render_frame(c->wb_r,c->wb_b);
  if (xioctl(c->fd, VIDIOC_QBUF, &b) < 0) return -1;
  if (write_frame(output, yuyv, sizeof(yuyv)) < 0) return -1;
  if (wb_sum_r > 1000 && wb_sum_b > 1000) {
